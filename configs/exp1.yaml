@@ -1,0 +1,19 @@
+# Baseline LoRA fine-tune. Copy this file to try a variation; every run records its config.
+base_model: Qwen/Qwen2.5-0.5B-Instruct
+dataset: yahma/alpaca-cleaned
+n_train: 2000
+n_eval: 200
+max_len: 512
+
+lora_r: 16
+lora_alpha: 32
+lora_dropout: 0.05
+
+epochs: 1
+batch_size: 8
+grad_accum: 2
+lr: 2.0e-4
+lr_scheduler: cosine
+
+gpu: L4
+max_minutes: 30

@@ -1,0 +1,8 @@
+# Tiny run for checking that the pipeline works end to end (a few minutes, cents of GPU).
+n_train: 64
+n_eval: 16
+max_len: 256
+batch_size: 8
+grad_accum: 1
+log_every: 2
+max_minutes: 5
