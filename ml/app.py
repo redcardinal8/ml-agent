@@ -25,10 +25,15 @@ APP_NAME = "ml-agent"
 VOL_PATH = Path("/vol")
 REGISTRY_PATH = VOL_PATH / "registry.json"
 RUNS_DIR = VOL_PATH / "runs"
+# Hugging Face downloads get their own volume: the HF downloader keeps log files open, and
+# Modal can't reload() a volume while files on it are open (which broke registry updates).
+HF_CACHE_PATH = Path("/hf-cache")
 HARD_TIMEOUT_S = 2 * 60 * 60  # absolute cap per job, whatever the config says
 
 app = modal.App(APP_NAME)
 volume = modal.Volume.from_name("ml-agent-vol", create_if_missing=True)
+hf_cache = modal.Volume.from_name("ml-agent-hf-cache", create_if_missing=True)
+GPU_VOLUMES = {VOL_PATH: volume, HF_CACHE_PATH: hf_cache}
 
 train_image = (
     modal.Image.debian_slim(python_version="3.12")
@@ -40,7 +45,7 @@ train_image = (
         "accelerate==1.16.0",
         "pyyaml==6.0.4",
     )
-    .env({"HF_HOME": str(VOL_PATH / "hf-cache")})
+    .env({"HF_HOME": str(HF_CACHE_PATH), "TRITON_DEFAULT_FP_FUSION": "1"})
     .add_local_python_source("ml")
 )
 
@@ -117,7 +122,7 @@ def _mean_token_loss(model, tokenized: list[dict], pad_id: int, batch_size: int 
 # ---------- remote jobs ----------
 
 
-@app.function(image=train_image, gpu="L4", volumes={VOL_PATH: volume}, timeout=HARD_TIMEOUT_S)
+@app.function(image=train_image, gpu="L4", volumes=GPU_VOLUMES, timeout=HARD_TIMEOUT_S)
 def train_job(cfg_dict: dict, run_id: str) -> dict:
     import math
 
@@ -230,13 +235,16 @@ def train_job(cfg_dict: dict, run_id: str) -> dict:
         _save_registry(reg)
         return metrics
     except Exception as e:
-        reg = _load_registry()
-        registry.finish_run(reg, run_id, "failed", {"error": repr(e)[:500]})
-        _save_registry(reg)
+        try:
+            reg = _load_registry()
+            registry.finish_run(reg, run_id, "failed", {"error": repr(e)[:500]})
+            _save_registry(reg)
+        except Exception as reg_err:  # don't hide the original error behind this one
+            print(f"Could not mark run as failed in registry: {reg_err!r}")
         raise
 
 
-@app.function(image=train_image, gpu="L4", volumes={VOL_PATH: volume}, timeout=30 * 60)
+@app.function(image=train_image, gpu="L4", volumes=GPU_VOLUMES, timeout=30 * 60)
 def eval_job(cfg_dict: dict, run_id: str | None) -> dict:
     """Evaluate a run's merged model, or the base model if run_id is None.
 

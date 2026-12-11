@@ -22,7 +22,8 @@ scripts/query.py call the deployed endpoint
 ```
 
 Everything persistent lives on the Modal Volume `ml-agent-vol`:
-`/registry.json`, `/runs/<run_id>/{config,metrics,eval,train_log}.json`, `adapter/`, `merged/`, and `/hf-cache`.
+`/registry.json` and `/runs/<run_id>/{config,metrics,eval,train_log}.json`, `adapter/`, `merged/`.
+Hugging Face downloads are cached on a separate volume, `ml-agent-hf-cache`.
 
 ## Setup (once)
 

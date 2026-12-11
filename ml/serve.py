@@ -20,12 +20,14 @@ SERVED_NAME = "ml-agent"
 PORT = 8000
 
 app = modal.App("ml-agent-serve")
+HF_CACHE_PATH = Path("/hf-cache")
 volume = modal.Volume.from_name("ml-agent-vol", create_if_missing=True)
+hf_cache = modal.Volume.from_name("ml-agent-hf-cache", create_if_missing=True)
 
 vllm_image = (
     modal.Image.debian_slim(python_version="3.12")
     .uv_pip_install("vllm==0.35.0")
-    .env({"HF_HOME": str(VOL_PATH / "hf-cache")})
+    .env({"HF_HOME": str(HF_CACHE_PATH)})
 )
 
 
@@ -41,7 +43,7 @@ def _production_model_path() -> tuple[str, str]:
 @app.function(
     image=vllm_image,
     gpu="L4",
-    volumes={VOL_PATH: volume},
+    volumes={VOL_PATH: volume, HF_CACHE_PATH: hf_cache},
     secrets=[modal.Secret.from_name("ml-agent-api-key", required_keys=["API_KEY"])],
     max_containers=1,  # cost guardrail: never more than one GPU for serving
     scaledown_window=5 * 60,  # scale to zero after 5 idle minutes
