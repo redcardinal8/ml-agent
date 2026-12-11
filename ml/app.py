@@ -49,6 +49,9 @@ train_image = (
     .add_local_python_source("ml")
 )
 
+# CPU-only image for registry operations: no ML libraries, so it starts in seconds.
+light_image = modal.Image.debian_slim(python_version="3.12").add_local_python_source("ml")
+
 EVAL_PROMPTS = [
     "Explain what a GPU is to a 10-year-old in two sentences.",
     "Give me three tips for writing clean Python code.",
@@ -291,7 +294,7 @@ def eval_job(cfg_dict: dict, run_id: str | None) -> dict:
     return result
 
 
-@app.function(volumes={VOL_PATH: volume})
+@app.function(image=light_image, volumes={VOL_PATH: volume})
 def registry_op(op: str, run_id: str | None = None) -> dict:
     reg = _load_registry()
     if op == "promote":

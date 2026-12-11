@@ -5,8 +5,6 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
-import yaml
-
 
 @dataclass
 class TrainConfig:
@@ -60,6 +58,8 @@ class TrainConfig:
 
     @classmethod
     def from_yaml(cls, path: str | Path) -> TrainConfig:
+        import yaml  # local-only: Modal containers receive the parsed dict, not the YAML file
+
         data = yaml.safe_load(Path(path).read_text()) or {}
         data.setdefault("name", Path(path).stem)
         return cls.from_dict(data)
