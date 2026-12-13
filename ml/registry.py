@@ -6,7 +6,10 @@ Later, the agent's tools (list_runs, deploy, rollback) will call these.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+import re
+from datetime import UTC, datetime, timedelta
+
+RUN_ID_RE = re.compile(r"^\d{8}-\d{6}-[A-Za-z0-9_-]+$")
 
 
 def empty() -> dict:
@@ -46,3 +49,21 @@ def rollback(reg: dict) -> str | None:
     last = reg["history"].pop()
     reg["production"] = last["previous"]
     return reg["production"]
+
+
+def new_run_id(config_name: str) -> str:
+    return f"{datetime.now(UTC):%Y%m%d-%H%M%S}-{config_name}"
+
+
+def active_runs(reg: dict, max_age: timedelta = timedelta(hours=3)) -> list[str]:
+    """Runs still marked 'running' that started recently.
+
+    The age cutoff ignores runs that crashed without updating the registry, which would
+    otherwise show as 'running' forever (like the first smoke run).
+    """
+    cutoff = datetime.now(UTC) - max_age
+    return [
+        run_id
+        for run_id, r in reg["runs"].items()
+        if r["status"] == "running" and datetime.fromisoformat(r["created_at"]) > cutoff
+    ]

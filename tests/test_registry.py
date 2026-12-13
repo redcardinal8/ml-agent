@@ -28,3 +28,17 @@ def test_cannot_promote_failed_or_unknown_run():
         registry.promote(reg, "bad")
     with pytest.raises(KeyError):
         registry.promote(reg, "missing")
+
+
+def test_active_runs_ignores_stale_and_finished():
+    from datetime import UTC, datetime, timedelta
+
+    reg = _reg_with("done")
+    registry.add_run(reg, "fresh", {})
+    registry.add_run(reg, "stale", {})
+    reg["runs"]["stale"]["created_at"] = (datetime.now(UTC) - timedelta(hours=5)).isoformat()
+    assert registry.active_runs(reg) == ["fresh"]
+
+
+def test_new_run_id_matches_pattern():
+    assert registry.RUN_ID_RE.match(registry.new_run_id("exp1"))

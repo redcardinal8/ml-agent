@@ -13,13 +13,13 @@ from __future__ import annotations
 
 import json
 import time
-from datetime import UTC, datetime
 from pathlib import Path
 
 import modal
 
 from ml import registry
 from ml.config import TrainConfig
+from ml.report import format_runs, format_summary
 
 APP_NAME = "ml-agent"
 VOL_PATH = Path("/vol")
@@ -308,38 +308,36 @@ def registry_op(op: str, run_id: str | None = None) -> dict:
     return reg
 
 
+@app.function(image=light_image, timeout=HARD_TIMEOUT_S + 30 * 60)
+def train_and_eval(cfg_dict: dict, run_id: str) -> dict:
+    """Train, then evaluate the new model and the base model in parallel.
+
+    Runs on Modal (CPU), so a long job survives your laptop sleeping when it's spawned
+    from a deployed app (that's how the Slack bot uses it).
+    """
+    gpu = cfg_dict.get("gpu", "L4")
+    job = train_job if gpu == "L4" else train_job.with_options(gpu=gpu)
+    metrics = job.remote(cfg_dict, run_id)
+    run_eval = eval_job.spawn(cfg_dict, run_id)
+    base_eval = eval_job.spawn(cfg_dict, None)
+    return {"run_id": run_id, "train": metrics, "eval": run_eval.get(), "base": base_eval.get()}
+
+
 # ---------- local entrypoints (run on your laptop, call the remote jobs) ----------
 
 
 @app.local_entrypoint()
 def train(config: str):
     cfg = TrainConfig.from_yaml(config)
-    run_id = f"{datetime.now(UTC):%Y%m%d-%H%M%S}-{cfg.name}"
+    run_id = registry.new_run_id(cfg.name)
     print(f"Starting run {run_id} on {cfg.gpu}")
-
-    metrics = train_job.with_options(gpu=cfg.gpu).remote(cfg.to_dict(), run_id)
-
-    # Evaluate the new model and the base model in parallel for comparison.
-    run_eval = eval_job.spawn(cfg.to_dict(), run_id)
-    base_eval = eval_job.spawn(cfg.to_dict(), None)
-    run_res, base_res = run_eval.get(), base_eval.get()
-
-    print(f"\nRun {run_id}: {metrics['steps']} steps in {metrics['train_seconds']}s")
-    print(f"  base  eval_loss={base_res['eval_loss']:.4f}  ppl={base_res['eval_ppl']:.2f}")
-    print(f"  tuned eval_loss={run_res['eval_loss']:.4f}  ppl={run_res['eval_ppl']:.2f}")
-    for s in run_res["samples"]:
-        print(f"\n> {s['prompt']}\n{s['response']}")
+    print(format_summary(train_and_eval.remote(cfg.to_dict(), run_id)))
     print(f"\nTo deploy: uv run modal run -m ml.app::promote --run-id {run_id}")
 
 
 @app.local_entrypoint()
 def runs():
-    reg = registry_op.remote("get")
-    print(f"production: {reg['production']}")
-    for run_id, r in sorted(reg["runs"].items()):
-        loss = r.get("metrics", {}).get("eval_loss")
-        loss_s = f"{loss:.4f}" if loss is not None else "-"
-        print(f"  {run_id:40s} {r['status']:10s} eval_loss={loss_s}")
+    print(format_runs(registry_op.remote("get"), limit=50))
 
 
 @app.local_entrypoint()

@@ -5,7 +5,7 @@ Built in phases to learn ML infra, inference, AI agents and AI coding.
 
 - [x] Phase 0: repo, tooling, CI
 - [x] Phase 1: manual pipeline on Modal (train → eval → promote → serve)
-- [ ] Phase 2: Slack bot with fixed commands
+- [x] Phase 2: Slack bot with fixed commands (runs on your laptop)
 - [ ] Phase 3: LLM agent with tools
 - [ ] Phase 4: coding agent (edits code through PRs)
 - [ ] Phase 5: WhatsApp, canaries, monitoring
@@ -18,6 +18,9 @@ ml/data.py       formatting, loss masking, padding (pure Python, tested)
 ml/registry.py   runs + production pointer (pure Python, tested)
 ml/app.py        Modal jobs: train_job, eval_job, registry_op + CLI entrypoints
 ml/serve.py      vLLM OpenAI-compatible server on Modal, serves the production run
+ml/report.py     run summaries shared by the CLI and the bot
+gateway/ops.py   operations (train, promote, rollback, deploy, ask): Phase 3's agent tools
+gateway/slack_bot.py  Slack bot (Socket Mode) with approval buttons
 scripts/query.py call the deployed endpoint
 ```
 
@@ -47,6 +50,20 @@ uv run modal deploy -m ml.serve                                 # put SERVE_URL 
 uv run python scripts/query.py "Write a haiku about GPUs"
 uv run modal run -m ml.app::rollback && uv run modal deploy -m ml.serve
 ```
+
+## Slack bot
+
+Needs `SLACK_BOT_TOKEN`, `SLACK_APP_TOKEN` and `SLACK_ALLOWED_USERS` in `.env`.
+
+```bash
+uv run modal deploy -m ml.app          # once, and again whenever ml/ changes
+uv run python -m gateway.slack_bot     # keep running; Ctrl+C to stop
+```
+
+DM the bot (or @mention it in a channel it's in): `help`, `runs`, `configs`, `train exp1`,
+`promote <run_id>`, `rollback`, `ask <prompt>`. Promote and rollback ask for approval with buttons.
+Training runs on Modal, so it continues if the bot stops, but the result is only posted to
+Slack while the bot is running.
 
 ## Dev
 
